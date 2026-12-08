@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Any
@@ -266,6 +267,21 @@ def get_match_details(db: Session, match_id: int) -> dict[str, Any] | None:
         .scalars()
         .all()
     )
+    if (
+        not innings_rows
+        and match.external_id
+        and not match.external_id.startswith(("demo-", "hist-", "upc-", "ref-"))
+    ):
+        if _sync_cricapi_scorecard_for_match(db, match):
+            innings_rows = (
+                db.execute(
+                    select(Innings)
+                    .where(Innings.match_id == match_id)
+                    .order_by(Innings.innings_number.asc())
+                )
+                .scalars()
+                .all()
+            )
     match_summary = serialize_match_summary(match, innings_rows)
 
     teams_map = {t.id: t for t in db.execute(select(Team)).scalars().all()}
@@ -753,10 +769,232 @@ def validate_fantasy_xi(db: Session, player_ids: list[int]) -> dict[str, Any]:
     }
 
 
+def _extract_cricapi_scores(
+    score_items: list[dict[str, Any]] | None,
+    team1_name: str,
+    team2_name: str,
+) -> tuple[str | None, str | None]:
+    """Extract formatted team1/team2 scores from CricAPI `score` array."""
+    if not score_items:
+        return None, None
+
+    t1_parts: list[str] = []
+    t2_parts: list[str] = []
+    t1_lower = team1_name.lower()
+    t2_lower = team2_name.lower()
+
+    for idx, entry in enumerate(score_items):
+        runs = entry.get("r")
+        if runs is None:
+            continue
+        wkts = entry.get("w")
+        overs = entry.get("o")
+        formatted = f"{runs}/{wkts if wkts is not None else 0}"
+        if overs is not None:
+            formatted += f" ({overs} ov)"
+
+        raw_inning = str(entry.get("inning") or "").lower()
+        # CricAPI formats 2nd innings like "Kuwait,Jersey Inning 1"; take the last comma segment.
+        inning_team = raw_inning.split(" inning")[0].split(",")[-1].strip()
+
+        if inning_team and (inning_team == t1_lower or t1_lower in inning_team):
+            t1_parts.append(formatted)
+        elif inning_team and (inning_team == t2_lower or t2_lower in inning_team):
+            t2_parts.append(formatted)
+        elif idx % 2 == 0:
+            t1_parts.append(formatted)
+        else:
+            t2_parts.append(formatted)
+
+    return (
+        " & ".join(t1_parts) if t1_parts else None,
+        " & ".join(t2_parts) if t2_parts else None,
+    )
+
+
+def _find_team_info(team_info: list[dict[str, Any]], team_name: str) -> dict[str, Any]:
+    target = team_name.strip().lower()
+    for info in team_info:
+        if isinstance(info, dict) and str(info.get("name") or "").strip().lower() == target:
+            return info
+    return {}
+
+
+def _extract_series_name(item: dict[str, Any]) -> str:
+    if item.get("seriesName"):
+        return str(item["seriesName"]).strip()
+    raw_name = str(item.get("name") or "")
+    parts = [p.strip() for p in raw_name.split(",") if p.strip()]
+    if len(parts) >= 3:
+        return ", ".join(parts[2:])
+    return "International Cricket"
+
+
+def _upsert_cricapi_player(
+    db: Session, player_obj: dict[str, Any] | None, team_id: int | None
+) -> Player | None:
+    if not isinstance(player_obj, dict) or not player_obj.get("name"):
+        return None
+    ext_id = str(player_obj.get("id") or "").strip() or None
+    name = str(player_obj["name"]).strip()
+    existing = None
+    if ext_id:
+        existing = db.execute(
+            select(Player).where(Player.external_id == ext_id)
+        ).scalar_one_or_none()
+    if existing is None:
+        existing = db.execute(
+            select(Player).where(Player.name == name)
+        ).scalar_one_or_none()
+    if existing is not None:
+        return existing
+    created = Player(
+        external_id=ext_id,
+        name=name,
+        full_name=name,
+        team_id=team_id,
+        role="Cricketer",
+    )
+    db.add(created)
+    db.flush()
+    return created
+
+
+def _sync_cricapi_scorecard_for_match(db: Session, match: Match) -> bool:
+    """Fetch and cache full innings scorecards from CricAPI `match_scorecard` on demand."""
+    api_key = (os.getenv("CRICKET_API_KEY") or Config.CRICKET_API_KEY or "").strip()
+    base_url = (
+        os.getenv("CRICKET_API_BASE_URL") or Config.CRICKET_API_BASE_URL or ""
+    ).strip().rstrip("/")
+    if not api_key or not base_url or not match.external_id:
+        return False
+
+    try:
+        with httpx.Client(timeout=Config.CRICKET_API_TIMEOUT_SECONDS) as client:
+            resp = client.get(
+                f"{base_url}/match_scorecard",
+                params={"apikey": api_key, "id": match.external_id},
+            )
+        if resp.status_code >= 400:
+            return False
+        payload = resp.json()
+        if payload.get("status") != "success":
+            return False
+        data = payload.get("data") or {}
+    except (httpx.HTTPError, ValueError):
+        return False
+
+    if data.get("tossWinner"):
+        choice = data.get("tossChoice") or "bat"
+        match.toss_summary = f"{data['tossWinner']} won the toss and elected to {choice}"
+    if data.get("matchWinner"):
+        match.result = data.get("status") or f"{data['matchWinner']} won"
+
+    scorecard_list = data.get("scorecard") or []
+    score_arr = data.get("score") or []
+    if not scorecard_list:
+        return False
+
+    t1_name = (match.team1.name if match.team1 else "").lower()
+    t2_name = (match.team2.name if match.team2 else "").lower()
+
+    for idx, inn_data in enumerate(scorecard_list, start=1):
+        raw_inning = str(inn_data.get("inning") or "").lower()
+        inning_team = raw_inning.split(" inning")[0].split(",")[-1].strip()
+        if inning_team and (inning_team == t1_name or t1_name in inning_team):
+            bat_tid, bowl_tid = match.team1_id, match.team2_id
+        elif inning_team and (inning_team == t2_name or t2_name in inning_team):
+            bat_tid, bowl_tid = match.team2_id, match.team1_id
+        else:
+            bat_tid, bowl_tid = (
+                (match.team1_id, match.team2_id)
+                if idx % 2 == 1
+                else (match.team2_id, match.team1_id)
+            )
+
+        score_entry = score_arr[idx - 1] if idx - 1 < len(score_arr) else {}
+        batting_items = inn_data.get("batting") or []
+        bowling_items = inn_data.get("bowling") or []
+
+        total_runs = int(
+            score_entry.get("r")
+            if score_entry.get("r") is not None
+            else sum(int(b.get("r") or 0) for b in batting_items)
+        )
+        wickets = int(
+            score_entry.get("w")
+            if score_entry.get("w") is not None
+            else sum(
+                1
+                for b in batting_items
+                if (b.get("dismissal-text") or "").lower() not in {"", "not out"}
+            )
+        )
+        overs_val = Decimal(str(score_entry.get("o") or 0))
+
+        inn = Innings(
+            match_id=match.id,
+            innings_number=idx,
+            batting_team_id=bat_tid,
+            bowling_team_id=bowl_tid,
+            total_runs=total_runs,
+            wickets=wickets,
+            overs=overs_val,
+            is_completed=bool(data.get("matchEnded")),
+        )
+        db.add(inn)
+        db.flush()
+
+        for b_order, b in enumerate(batting_items, start=1):
+            batsman = b.get("batsman") or {}
+            player = _upsert_cricapi_player(db, batsman, bat_tid)
+            dismissal_txt = str(b.get("dismissal-text") or "not out").strip()
+            is_out = dismissal_txt.lower() != "not out"
+            db.add(
+                BattingScorecard(
+                    innings_id=inn.id,
+                    match_id=match.id,
+                    player_id=player.id if player else None,
+                    player_name=str(batsman.get("name") or "Batter"),
+                    batting_order=b_order,
+                    runs=int(b.get("r") or 0),
+                    balls=int(b.get("b") or 0),
+                    fours=int(b.get("4s") or 0),
+                    sixes=int(b.get("6s") or 0),
+                    dismissal_text=dismissal_txt,
+                    is_out=is_out,
+                )
+            )
+
+        for bw_order, bw in enumerate(bowling_items, start=1):
+            bowler = bw.get("bowler") or {}
+            player = _upsert_cricapi_player(db, bowler, bowl_tid)
+            db.add(
+                BowlingScorecard(
+                    innings_id=inn.id,
+                    match_id=match.id,
+                    player_id=player.id if player else None,
+                    player_name=str(bowler.get("name") or "Bowler"),
+                    bowling_order=bw_order,
+                    overs=Decimal(str(bw.get("o") or 0)),
+                    maidens=int(bw.get("m") or 0),
+                    runs=int(bw.get("r") or 0),
+                    wickets=int(bw.get("w") or 0),
+                    wides=int(bw.get("wd") or 0),
+                    no_balls=int(bw.get("nb") or 0),
+                )
+            )
+
+    db.commit()
+    return True
+
+
 def sync_external_matches(db: Session) -> dict[str, Any]:
     """Sync matches from configured external cricket API with timeout/rate-limit resilience."""
-    api_key = (Config.CRICKET_API_KEY or "").strip()
-    base_url = (Config.CRICKET_API_BASE_URL or "").strip().rstrip("/")
+    api_key = (os.getenv("CRICKET_API_KEY") or Config.CRICKET_API_KEY or "").strip()
+    base_url = (
+        os.getenv("CRICKET_API_BASE_URL") or Config.CRICKET_API_BASE_URL or ""
+    ).strip().rstrip("/")
     if not api_key or not base_url:
         return {
             "syncedCount": 0,
@@ -781,26 +1019,73 @@ def sync_external_matches(db: Session) -> dict[str, Any]:
     if resp.status_code >= 400:
         return {"syncedCount": 0, "updatedCount": 0, "status": "API_ERROR", "message": f"HTTP {resp.status_code}"}
 
-    data = resp.json().get("data") or []
+    payload = resp.json()
+    if payload.get("status") == "failure":
+        reason = str(payload.get("reason") or "External API error")
+        status_code = "RATE_LIMITED" if "limit" in reason.lower() or "hits" in reason.lower() else "API_ERROR"
+        return {"syncedCount": 0, "updatedCount": 0, "status": status_code, "message": reason}
+
+    data = payload.get("data") or []
     synced, updated = 0, 0
     for item in data:
         teams_arr = item.get("teams") or []
         if len(teams_arr) < 2:
             continue
         ext_id = str(item.get("id") or "")
-        t1_name, t2_name = str(teams_arr[0]), str(teams_arr[1])
+        t1_name, t2_name = str(teams_arr[0]).strip(), str(teams_arr[1]).strip()
+        team_info = item.get("teamInfo") or []
+        t1_info = _find_team_info(team_info, t1_name)
+        t2_info = _find_team_info(team_info, t2_name)
+
+        t1_code = str(t1_info.get("shortname") or t1_name[:3]).upper()[:20]
+        t2_code = str(t2_info.get("shortname") or t2_name[:3]).upper()[:20]
 
         t1 = db.execute(select(Team).where(Team.name == t1_name)).scalar_one_or_none()
         if t1 is None:
-            t1 = Team(name=t1_name, short_name=t1_name[:3].upper(), code=t1_name[:3].upper())
+            t1 = Team(
+                name=t1_name,
+                short_name=t1_code,
+                code=t1_code,
+                logo_url=t1_info.get("img"),
+            )
             db.add(t1)
             db.flush()
 
         t2 = db.execute(select(Team).where(Team.name == t2_name)).scalar_one_or_none()
         if t2 is None:
-            t2 = Team(name=t2_name, short_name=t2_name[:3].upper(), code=t2_name[:3].upper())
+            t2 = Team(
+                name=t2_name,
+                short_name=t2_code,
+                code=t2_code,
+                logo_url=t2_info.get("img"),
+            )
             db.add(t2)
             db.flush()
+
+        series_ext = str(item.get("series_id") or "").strip() or None
+        series_name = _extract_series_name(item)
+        tournament = None
+        if series_ext:
+            tournament = db.execute(
+                select(Tournament).where(Tournament.external_id == series_ext)
+            ).scalar_one_or_none()
+        if tournament is None:
+            tournament = db.execute(
+                select(Tournament).where(Tournament.name == series_name)
+            ).scalar_one_or_none()
+        if tournament is None:
+            tournament = Tournament(
+                external_id=series_ext,
+                name=series_name,
+                short_name=series_name[:30],
+                format=str(item.get("matchType") or "T20I").upper(),
+            )
+            db.add(tournament)
+            db.flush()
+
+        t1_score, t2_score = _extract_cricapi_scores(
+            item.get("score"), t1_name, t2_name
+        )
 
         status_val = (
             "COMPLETED"
@@ -816,13 +1101,23 @@ def sync_external_matches(db: Session) -> dict[str, Any]:
         parsed_dt = None
         if raw_dt:
             try:
-                parsed_dt = datetime.fromisoformat(str(raw_dt).replace("Z", "+00:00")).astimezone(timezone.utc).replace(tzinfo=None)
+                parsed_dt = (
+                    datetime.fromisoformat(str(raw_dt).replace("Z", "+00:00"))
+                    .astimezone(timezone.utc)
+                    .replace(tzinfo=None)
+                )
             except ValueError:
                 parsed_dt = None
 
         if existing:
             existing.status = status_val
             existing.status_text = item.get("status")
+            if t1_score:
+                existing.team1_score = t1_score
+            if t2_score:
+                existing.team2_score = t2_score
+            if tournament:
+                existing.tournament_id = tournament.id
             updated += 1
         else:
             db.add(
@@ -830,11 +1125,15 @@ def sync_external_matches(db: Session) -> dict[str, Any]:
                     external_id=ext_id or None,
                     title=item.get("name") or f"{t1_name} vs {t2_name}",
                     format=str(item.get("matchType") or "T20I").upper(),
+                    tournament_id=tournament.id if tournament else None,
                     venue_name=item.get("venue"),
                     team1_id=t1.id,
                     team2_id=t2.id,
+                    team1_score=t1_score,
+                    team2_score=t2_score,
                     status=status_val,
                     status_text=item.get("status"),
+                    result=item.get("status") if status_val == "COMPLETED" else None,
                     match_date=parsed_dt,
                 )
             )

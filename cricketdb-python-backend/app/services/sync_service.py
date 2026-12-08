@@ -107,16 +107,19 @@ def _extract_cricapi_scores(
         runs = entry.get("r")
         wkts = entry.get("w")
         overs = entry.get("o")
-        inning_label = str(entry.get("inning") or "").lower()
+        raw_inning = str(entry.get("inning") or "").lower()
         if runs is None:
             continue
         formatted = f"{runs}/{wkts if wkts is not None else 0}"
         if overs is not None:
             formatted += f" ({overs} ov)"
 
-        if t1_lower and t1_lower in inning_label:
+        # CricAPI formats 2nd innings like "Kuwait,Jersey Inning 1"; take the last comma segment.
+        inning_team = raw_inning.split(" inning")[0].split(",")[-1].strip()
+
+        if inning_team and (inning_team == t1_lower or t1_lower in inning_team):
             t1_parts.append(formatted)
-        elif t2_lower and t2_lower in inning_label:
+        elif inning_team and (inning_team == t2_lower or t2_lower in inning_team):
             t2_parts.append(formatted)
         elif idx % 2 == 0:
             t1_parts.append(formatted)
@@ -211,8 +214,15 @@ class SyncService:
         if not team1_name or not team2_name:
             return None
 
-        t1_info = team_info[0] if len(team_info) > 0 and isinstance(team_info[0], dict) else {}
-        t2_info = team_info[1] if len(team_info) > 1 and isinstance(team_info[1], dict) else {}
+        def _find_team_info(target_name: str) -> dict[str, Any]:
+            target = target_name.strip().lower()
+            for info in team_info:
+                if isinstance(info, dict) and str(info.get("name") or "").strip().lower() == target:
+                    return info
+            return {}
+
+        t1_info = _find_team_info(team1_name)
+        t2_info = _find_team_info(team2_name)
 
         t1_score, t2_score = _extract_cricapi_scores(
             item.get("score"), team1_name, team2_name
@@ -236,16 +246,19 @@ class SyncService:
         status_text = safe_str(item.get("status"))
         result_text = status_text if normalize_match_status(raw_status) == "COMPLETED" else None
 
+        series_name = safe_str(item.get("seriesName") or item.get("tournamentName"))
+        if not series_name:
+            raw_title = str(item.get("name") or "")
+            parts = [p.strip() for p in raw_title.split(",") if p.strip()]
+            series_name = ", ".join(parts[2:]) if len(parts) >= 3 else "International Cricket"
+
         return {
             "external_id": safe_str(item.get("id") or item.get("externalId")),
             "title": safe_str(item.get("name") or item.get("title"))
             or f"{team1_name} vs {team2_name}",
             "format": safe_str(item.get("matchType") or item.get("format")),
             "tournament_external_id": safe_str(item.get("series_id")),
-            "tournament_name": safe_str(
-                item.get("seriesName") or item.get("tournamentName")
-            )
-            or "International Cricket",
+            "tournament_name": series_name,
             "venue_name": safe_str(item.get("venue")),
             "venue_city": safe_str(item.get("city")),
             "team1": {

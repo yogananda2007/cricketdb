@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+from unittest.mock import MagicMock, patch
+
 import pytest
 
 from cricket_app import create_app
+from cricket_app.database import db_manager
+from cricket_app.services import cricket_service
 
 
 @pytest.fixture()
@@ -101,3 +105,56 @@ def test_api_player_profile_compare_points_and_fantasy(client):
     good = client.post("/api/fantasy/validate", json={"playerIds": picked}).get_json()
     assert good["count"] == 11
     assert good["valid"] is True, good["errors"]
+
+
+def test_cricapi_sync_and_scorecard_parsing(client, monkeypatch):
+    monkeypatch.setenv("CRICKET_API_KEY", "test-key")
+    monkeypatch.setenv("CRICKET_API_BASE_URL", "https://api.cricapi.com/v1")
+
+    current_matches_resp = MagicMock(status_code=200)
+    current_matches_resp.json.return_value = {
+        "status": "success",
+        "data": [
+            {
+                "id": "ext-kw-jer-1",
+                "name": "Kuwait vs Jersey, 7th Match, ICC Qualifier 2026",
+                "matchType": "t20",
+                "status": "Jersey won by 4 wkts",
+                "venue": "Kirtipur",
+                "dateTimeGMT": "2026-12-07T03:15:00",
+                "teams": ["Kuwait", "Jersey"],
+                "teamInfo": [
+                    {"name": "Jersey", "shortname": "JER"},
+                    {"name": "Kuwait", "shortname": "KUW"},
+                ],
+                "score": [
+                    {"r": 175, "w": 7, "o": 50, "inning": "kuwait Inning 1"},
+                    {"r": 178, "w": 6, "o": 39.3, "inning": "Kuwait,Jersey Inning 1"},
+                ],
+                "series_id": "ser-1",
+                "matchStarted": True,
+                "matchEnded": True,
+            }
+        ],
+    }
+
+    with patch("cricket_app.services.cricket_service.httpx.Client") as mock_http:
+        mock_http.return_value.__enter__.return_value.get.return_value = current_matches_resp
+        sync_res = client.post("/api/matches/sync").get_json()
+        assert sync_res["status"] == "SUCCESS"
+        assert sync_res["syncedCount"] == 1
+
+    matches = client.get("/api/matches?search=Jersey").get_json()
+    assert len(matches) == 1
+    assert matches[0]["team1Code"] == "KUW"
+    assert matches[0]["team2Code"] == "JER"
+    assert matches[0]["team1Score"] == "175/7 (50 ov)"
+    assert matches[0]["team2Score"] == "178/6 (39.3 ov)"
+    assert matches[0]["tournamentName"] == "ICC Qualifier 2026"
+
+    # Second sync is idempotent
+    with patch("cricket_app.services.cricket_service.httpx.Client") as mock_http:
+        mock_http.return_value.__enter__.return_value.get.return_value = current_matches_resp
+        sync_res2 = client.post("/api/matches/sync").get_json()
+        assert sync_res2["syncedCount"] == 0
+        assert sync_res2["updatedCount"] == 1

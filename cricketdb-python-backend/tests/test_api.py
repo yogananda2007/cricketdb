@@ -435,6 +435,41 @@ def test_sync_service_resilience_and_idempotency(test_db_session: Session):
         assert res_timeout.status == "TIMEOUT"
         assert res_timeout.syncedCount == 0
 
+    # 4. Real CricAPI format with reversed teamInfo and "Kuwait,Jersey Inning 1"
+    from unittest.mock import MagicMock
+
+    ok_resp = MagicMock(status_code=200)
+    ok_resp.json.return_value = {
+        "status": "success",
+        "data": [
+            {
+                "id": "ext-kw-jer-1",
+                "name": "Kuwait vs Jersey, 7th Match, ICC Qualifier 2026",
+                "matchType": "t20",
+                "status": "Jersey won by 4 wkts",
+                "venue": "Kirtipur",
+                "dateTimeGMT": "2026-12-07T03:15:00",
+                "teams": ["Kuwait", "Jersey"],
+                "teamInfo": [
+                    {"name": "Jersey", "shortname": "JER"},
+                    {"name": "Kuwait", "shortname": "KUW"},
+                ],
+                "score": [
+                    {"r": 175, "w": 7, "o": 50, "inning": "kuwait Inning 1"},
+                    {"r": 178, "w": 6, "o": 39.3, "inning": "Kuwait,Jersey Inning 1"},
+                ],
+                "series_id": "ser-1",
+                "matchStarted": True,
+                "matchEnded": True,
+            }
+        ],
+    }
+    with patch("app.services.sync_service.httpx.Client") as mock_client:
+        mock_client.return_value.__enter__.return_value.get.return_value = ok_resp
+        res_ok = svc_with_key.sync_matches(test_db_session)
+        assert res_ok.status == "SUCCESS"
+        assert res_ok.syncedCount == 1
+
 
 def test_defensive_schema_fallback_without_optional_tables_or_views():
     """Ensure endpoints work without 500s when optional tables/views are absent or columns vary."""
