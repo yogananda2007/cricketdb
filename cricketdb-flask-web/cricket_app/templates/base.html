@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}CricketDB — Live Scores, Stats & Analytics{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}" />
+</head>
+<body>
+  <header class="navbar">
+    <div class="container nav-inner">
+      <a href="{{ url_for('web.home') }}" class="brand">
+        <span class="brand-badge">CDB</span>
+        <span>CricketDB</span>
+      </a>
+
+      <nav class="nav-links" aria-label="Main navigation">
+        <a href="{{ url_for('web.home') }}" class="nav-link {% if request.endpoint == 'web.home' %}active{% endif %}">Matches</a>
+        <a href="{{ url_for('web.points_table_page') }}" class="nav-link {% if request.endpoint == 'web.points_table_page' %}active{% endif %}">Points Table</a>
+        <a href="{{ url_for('web.players_directory') }}" class="nav-link {% if request.endpoint in ['web.players_directory', 'web.player_profile'] %}active{% endif %}">Players</a>
+        <a href="{{ url_for('web.compare_players_page') }}" class="nav-link {% if request.endpoint == 'web.compare_players_page' %}active{% endif %}">Compare</a>
+        <a href="{{ url_for('web.fantasy_builder_page') }}" class="nav-link {% if request.endpoint == 'web.fantasy_builder_page' %}active{% endif %}">Fantasy XI</a>
+        <a href="{{ url_for('web.series_page') }}" class="nav-link {% if request.endpoint == 'web.series_page' %}active{% endif %}">Series & Squads</a>
+        <a href="{{ url_for('web.news_page') }}" class="nav-link {% if request.endpoint == 'web.news_page' %}active{% endif %}">News</a>
+      </nav>
+
+      <div class="nav-actions">
+        <button id="syncMatchesBtn" type="button" class="btn btn-sm">Sync Live</button>
+        <button id="themeToggle" type="button" class="btn btn-sm">Light Mode</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer>
+    <div class="container">
+      CricketDB &bull; Built with Python, Flask &amp; SQLAlchemy 2.0 &bull; <a href="/api/health" style="color:var(--accent)">API Health</a>
+    </div>
+  </footer>
+
+  <div id="toast" class="toast" role="status"></div>
+  <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

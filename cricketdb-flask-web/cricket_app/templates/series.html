@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Series & Squads — CricketDB{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Series &amp; Squads Hub</h1>
+    <p class="page-subtitle">Active tournaments and full team rosters with captain and wicketkeeper designations.</p>
+  </div>
+</div>
+
+<div style="display:flex;flex-direction:column;gap:1.5rem;">
+  {% for s in series_list %}
+    <section class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;flex-wrap:wrap;gap:0.5rem;">
+        <div>
+          <h2 style="margin:0;font-size:1.3rem;">{{ s.name }}</h2>
+          <div style="font-size:0.85rem;color:var(--text-muted);">Season {{ s.season }} &bull; Format: {{ s.format }}</div>
+        </div>
+        <a href="{{ url_for('web.points_table_page', tournamentId=s.id) }}" class="btn btn-sm btn-primary">View Standings</a>
+      </div>
+
+      {% if s.teams %}
+        <div class="matches-grid">
+          {% for team in s.teams %}
+            <div class="card" style="background:var(--bg-soft);">
+              <div class="team-identity" style="margin-bottom:0.75rem;">
+                <span class="team-chip" style="background:{{ team.teamColor }}">{{ team.teamCode }}</span>
+                <span>{{ team.teamName }} Squad</span>
+              </div>
+              {% for p in team.players %}
+                <div style="display:flex;justify-content:space-between;padding:0.4rem 0;border-bottom:1px solid var(--border);font-size:0.88rem;">
+                  <a href="{{ url_for('web.player_profile', player_id=p.id) }}" style="color:var(--blue);font-weight:600;">
+                    {{ p.name }}
+                    {% if p.isCaptain %} (C){% endif %}
+                    {% if p.isWicketKeeper %} (WK){% endif %}
+                  </a>
+                  <span style="color:var(--text-muted);">{{ p.role }}</span>
+                </div>
+              {% endfor %}
+            </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p style="margin:0;color:var(--text-muted);">Squads to be announced.</p>
+      {% endif %}
+    </section>
+  {% endfor %}
+</div>
+{% endblock %}

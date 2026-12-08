@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}Players Directory — CricketDB{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Player Directory</h1>
+    <p class="page-subtitle">Explore player profiles, career averages, strike rates, and bowling records.</p>
+  </div>
+  <a href="{{ url_for('web.compare_players_page') }}" class="btn btn-primary btn-sm">Head-to-Head Compare</a>
+</div>
+
+<form class="filter-bar" method="get" action="{{ url_for('web.players_directory') }}">
+  <div class="pill-group">
+    {% for r in ['ALL', 'Batsman', 'Wicketkeeper', 'Allrounder', 'Bowler'] %}
+      <a href="{{ url_for('web.players_directory', role=r, search=search_query) }}"
+         class="pill {% if active_role|lower == r|lower %}active{% endif %}">{{ r }}</a>
+    {% endfor %}
+  </div>
+  <div style="display:flex;gap:0.5rem;">
+    <input type="hidden" name="role" value="{{ active_role }}" />
+    <input type="search" name="search" value="{{ search_query }}" class="search-input" placeholder="Search player or team..." />
+    <button type="submit" class="btn btn-primary">Filter</button>
+  </div>
+</form>
+
+<div class="matches-grid">
+  {% for p in players %}
+    <article class="card" style="display:flex;flex-direction:column;gap:0.65rem;">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <span class="team-chip" style="background:{{ p.teamColor }}">{{ p.teamCode }}</span>
+        <span class="badge badge-upcoming">{{ p.role }}</span>
+      </div>
+      <div>
+        <h2 style="margin:0;font-size:1.15rem;">{{ p.name }}</h2>
+        <div style="font-size:0.82rem;color:var(--text-muted);">{{ p.teamName or p.country }} &bull; {{ p.battingStyle or 'Cricket' }}</div>
+      </div>
+      <div class="stats-grid">
+        <div class="stat-box">
+          <div class="stat-label">Runs</div>
+          <div class="stat-value">{{ p.totalRuns }}</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">Wickets</div>
+          <div class="stat-value">{{ p.wickets }}</div>
+        </div>
+      </div>
+      <div style="display:flex;gap:0.5rem;margin-top:auto;">
+        <a href="{{ url_for('web.player_profile', player_id=p.id) }}" class="btn btn-sm btn-primary" style="flex:1;">View Profile</a>
+        <a href="{{ url_for('web.compare_players_page', p1=p.id) }}" class="btn btn-sm">Compare</a>
+      </div>
+    </article>
+  {% endfor %}
+</div>
+{% endblock %}

@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Fantasy XI Builder — CricketDB{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Fantasy XI Team Builder</h1>
+    <p class="page-subtitle">Pick 11 players within 100.0 credits (min 1 WK, 3 BAT, 1 AR, 3 BOWL, max 7 per team).</p>
+  </div>
+</div>
+
+<div id="fantasyBuilder" class="grid-main">
+  <section class="matches-grid">
+    {% for p in players %}
+      <article class="card" style="display:flex;flex-direction:column;gap:0.55rem;">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <span class="team-chip" style="background:{{ p.teamColor }}">{{ p.teamCode }}</span>
+          <span class="badge badge-upcoming">{{ p.role }}</span>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:baseline;">
+          <strong>{{ p.name }}</strong>
+          <span style="color:var(--gold);font-weight:800;">{{ p.fantasyCredits }} cr</span>
+        </div>
+        <div style="font-size:0.8rem;color:var(--text-muted);">
+          Runs: {{ p.totalRuns }} &bull; Wkts: {{ p.wickets }} &bull; SR: {{ "%.1f"|format(p.strikeRate) }}
+        </div>
+        <button type="button" class="btn btn-sm fx-toggle" data-player-id="{{ p.id }}">+ Add</button>
+      </article>
+    {% endfor %}
+  </section>
+
+  <aside>
+    <div class="card" style="position:sticky;top:84px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.75rem;">
+        <h2 style="margin:0;font-size:1.1rem;">Your Fantasy XI</h2>
+        <span id="fxCount" style="font-weight:800;color:var(--accent);">0 / 11</span>
+      </div>
+      <div class="stat-box" style="margin-bottom:0.85rem;">
+        <div class="stat-label">Remaining Budget</div>
+        <div id="fxCredits" class="stat-value">100.0 cr left</div>
+      </div>
+      <div id="fxStatus" style="margin-bottom:0.85rem;"></div>
+      <div id="fxSelectedList"></div>
+    </div>
+  </aside>
+</div>
+{% endblock %}

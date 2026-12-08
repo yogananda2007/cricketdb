@@ -1,0 +1,222 @@
+{% extends "base.html" %}
+{% block title %}{{ details.match.title }} — CricketDB{% endblock %}
+
+{% block content %}
+{% set m = details.match %}
+<div class="card" style="margin-bottom:1.25rem;">
+  <div class="match-meta" style="margin-bottom:0.75rem;">
+    <span>{{ m.tournamentName or 'International' }} &bull; {{ m.matchNumber or m.format }} &bull; {{ m.venue }}</span>
+    <span>{{ m.viewCount }} views</span>
+  </div>
+
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:1.25rem;flex-wrap:wrap;">
+    <div style="flex:1;min-width:260px;">
+      <h1 style="margin:0 0 0.75rem;font-size:1.45rem;">{{ m.title }}</h1>
+      <div class="team-row" style="margin-bottom:0.4rem;">
+        <div class="team-identity">
+          <span class="team-chip" style="background:{{ m.team1Color }}">{{ m.team1Code }}</span>
+          <span>{{ m.team1Name }}</span>
+        </div>
+        <span class="team-score" style="font-size:1.1rem;">{{ m.team1Score or 'Yet to bat' }}</span>
+      </div>
+      <div class="team-row" style="margin-bottom:0.5rem;">
+        <div class="team-identity">
+          <span class="team-chip" style="background:{{ m.team2Color }}">{{ m.team2Code }}</span>
+          <span>{{ m.team2Name }}</span>
+        </div>
+        <span class="team-score" style="font-size:1.1rem;">{{ m.team2Score or 'Yet to bat' }}</span>
+      </div>
+      <div class="match-status-text">{{ m.statusText }}</div>
+      {% if m.tossSummary %}
+        <div style="font-size:0.82rem;color:var(--text-muted);margin-top:0.25rem;">Toss: {{ m.tossSummary }}</div>
+      {% endif %}
+    </div>
+
+    <!-- Fan Win Predictor Poll (New Feature) -->
+    <div class="card" style="min-width:280px;max-width:360px;flex:1;background:var(--bg-soft);">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <strong style="font-size:0.9rem;">Fan Win Predictor</strong>
+        <span id="pollTotalVotes" style="font-size:0.78rem;color:var(--text-muted);">{{ m.totalVotes }} fan votes</span>
+      </div>
+      <div class="poll-bar-track">
+        <div id="pollBarT1" class="poll-bar-t1" style="width:{{ m.team1VotePct }}%"></div>
+        <div id="pollBarT2" class="poll-bar-t2" style="width:{{ m.team2VotePct }}%"></div>
+      </div>
+      <div style="display:flex;justify-content:space-between;font-size:0.82rem;font-weight:700;margin-bottom:0.6rem;">
+        <span>{{ m.team1Code }} <span id="pollPctT1">{{ m.team1VotePct }}%</span></span>
+        <span><span id="pollPctT2">{{ m.team2VotePct }}%</span> {{ m.team2Code }}</span>
+      </div>
+      <div style="display:flex;gap:0.5rem;">
+        <button type="button" class="btn btn-sm vote-btn" style="flex:1;" data-match-id="{{ m.id }}" data-team="1">
+          Vote {{ m.team1Code }}
+        </button>
+        <button type="button" class="btn btn-sm vote-btn" style="flex:1;" data-match-id="{{ m.id }}" data-team="2">
+          Vote {{ m.team2Code }}
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="tabs">
+  <button class="tab-btn active" data-tab="scorecard">Scorecard</button>
+  <button class="tab-btn" data-tab="commentary">Commentary</button>
+  <button class="tab-btn" data-tab="analytics">Run Worm Chart</button>
+  <button class="tab-btn" data-tab="squads">Squads</button>
+</div>
+
+<section id="tab-scorecard" class="tab-panel active">
+  {% if details.innings %}
+    <div style="display:flex;flex-direction:column;gap:1.25rem;">
+      {% for inn in details.innings %}
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.85rem;">
+            <h2 style="margin:0;font-size:1.1rem;">{{ inn.battingTeamName }} Innings</h2>
+            <span style="font-weight:800;color:var(--accent);">{{ inn.scoreSummary }} &bull; RR {{ "%.2f"|format(inn.runRate) }}</span>
+          </div>
+
+          <div class="table-wrap" style="margin-bottom:1rem;">
+            <table>
+              <thead>
+                <tr>
+                  <th>Batter</th>
+                  <th>Dismissal</th>
+                  <th class="num">R</th>
+                  <th class="num">B</th>
+                  <th class="num">4s</th>
+                  <th class="num">6s</th>
+                  <th class="num">SR</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for b in inn.battingScorecard %}
+                  <tr>
+                    <td>
+                      {% if b.playerId %}
+                        <a href="{{ url_for('web.player_profile', player_id=b.playerId) }}" style="color:var(--blue);font-weight:600;">
+                          {{ b.playerName }}
+                        </a>
+                      {% else %}
+                        <strong>{{ b.playerName }}</strong>
+                      {% endif %}
+                    </td>
+                    <td style="color:var(--text-muted);">{{ b.dismissalText }}</td>
+                    <td class="num"><strong>{{ b.runs }}</strong></td>
+                    <td class="num">{{ b.balls }}</td>
+                    <td class="num">{{ b.fours }}</td>
+                    <td class="num">{{ b.sixes }}</td>
+                    <td class="num">{{ "%.1f"|format(b.strikeRate) }}</td>
+                  </tr>
+                {% else %}
+                  <tr><td colspan="7" style="color:var(--text-muted);">Batting scorecard not available yet.</td></tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Bowler</th>
+                  <th class="num">O</th>
+                  <th class="num">M</th>
+                  <th class="num">R</th>
+                  <th class="num">W</th>
+                  <th class="num">Econ</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for bw in inn.bowlingScorecard %}
+                  <tr>
+                    <td>
+                      {% if bw.playerId %}
+                        <a href="{{ url_for('web.player_profile', player_id=bw.playerId) }}" style="color:var(--blue);font-weight:600;">
+                          {{ bw.playerName }}
+                        </a>
+                      {% else %}
+                        <strong>{{ bw.playerName }}</strong>
+                      {% endif %}
+                    </td>
+                    <td class="num">{{ bw.overs }}</td>
+                    <td class="num">{{ bw.maidens }}</td>
+                    <td class="num">{{ bw.runs }}</td>
+                    <td class="num"><strong>{{ bw.wickets }}</strong></td>
+                    <td class="num">{{ "%.2f"|format(bw.economy) }}</td>
+                  </tr>
+                {% else %}
+                  <tr><td colspan="6" style="color:var(--text-muted);">Bowling figures not available yet.</td></tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="card"><p style="margin:0;color:var(--text-muted);">Match has not started yet.</p></div>
+  {% endif %}
+</section>
+
+<section id="tab-commentary" class="tab-panel">
+  <div class="card">
+    <h2 style="margin:0 0 0.75rem;font-size:1.1rem;">Ball-by-Ball Commentary</h2>
+    {% if details.recentBalls %}
+      {% for ball in details.recentBalls %}
+        <div class="ball-item">
+          <div class="ball-badge {% if ball.isWicket %}wicket{% elif ball.isSix %}six{% elif ball.isFour %}four{% endif %}">
+            {% if ball.isWicket %}W{% else %}{{ ball.runs }}{% endif %}
+          </div>
+          <div>
+            <div style="font-size:0.85rem;font-weight:700;">
+              Over {{ ball.overNumber }}.{{ ball.ballNumber }} &bull; {{ ball.bowlerName }} to {{ ball.batsmanName }}
+            </div>
+            <div style="font-size:0.9rem;color:var(--text-muted);">{{ ball.commentary }}</div>
+          </div>
+        </div>
+      {% endfor %}
+    {% else %}
+      <p style="margin:0;color:var(--text-muted);">No ball-by-ball commentary recorded for this match yet.</p>
+    {% endif %}
+  </div>
+</section>
+
+<section id="tab-analytics" class="tab-panel">
+  <div class="card">
+    <h2 style="margin:0 0 0.5rem;font-size:1.1rem;">Innings Run Progression (Worm Chart)</h2>
+    <p style="margin:0 0 1rem;color:var(--text-muted);font-size:0.85rem;">
+      Gold = 1st Innings &bull; Blue = 2nd Innings &bull; Red Dot = Wicket Fall
+    </p>
+    <div id="runWormChart"></div>
+  </div>
+</section>
+
+<section id="tab-squads" class="tab-panel">
+  <div class="matches-grid">
+    <div class="card">
+      <h3 style="margin-top:0;">{{ m.team1Name }}</h3>
+      {% for p in details.squads.team1 %}
+        <div style="display:flex;justify-content:space-between;padding:0.45rem 0;border-bottom:1px solid var(--border);">
+          <a href="{{ url_for('web.player_profile', player_id=p.id) }}" style="color:var(--blue);font-weight:600;">{{ p.name }}</a>
+          <span style="color:var(--text-muted);font-size:0.82rem;">{{ p.role }}</span>
+        </div>
+      {% endfor %}
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0;">{{ m.team2Name }}</h3>
+      {% for p in details.squads.team2 %}
+        <div style="display:flex;justify-content:space-between;padding:0.45rem 0;border-bottom:1px solid var(--border);">
+          <a href="{{ url_for('web.player_profile', player_id=p.id) }}" style="color:var(--blue);font-weight:600;">{{ p.name }}</a>
+          <span style="color:var(--text-muted);font-size:0.82rem;">{{ p.role }}</span>
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  window.MATCH_CHART_SERIES = {{ details.chartSeries | tojson }};
+</script>
+{% endblock %}

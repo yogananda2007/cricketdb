@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}Head-to-Head Player Comparison — CricketDB{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Head-to-Head Player Comparison</h1>
+    <p class="page-subtitle">Compare career batting and bowling metrics side by side.</p>
+  </div>
+</div>
+
+<form class="card filter-bar" method="get" action="{{ url_for('web.compare_players_page') }}">
+  <div style="display:flex;gap:0.75rem;align-items:center;flex-wrap:wrap;">
+    <label>Player 1:
+      <select name="p1" class="select-input">
+        {% for p in all_players %}
+          <option value="{{ p.id }}" {% if p.id == p1_id %}selected{% endif %}>{{ p.name }} ({{ p.teamCode }})</option>
+        {% endfor %}
+      </select>
+    </label>
+    <span style="font-weight:800;color:var(--accent);">VS</span>
+    <label>Player 2:
+      <select name="p2" class="select-input">
+        {% for p in all_players %}
+          <option value="{{ p.id }}" {% if p.id == p2_id %}selected{% endif %}>{{ p.name }} ({{ p.teamCode }})</option>
+        {% endfor %}
+      </select>
+    </label>
+  </div>
+  <button type="submit" class="btn btn-primary">Compare</button>
+</form>
+
+{% if comparison %}
+  {% set a = comparison.player1 %}
+  {% set b = comparison.player2 %}
+  <div class="card">
+    <div style="display:grid;grid-template-columns:1fr auto 1fr;gap:1rem;align-items:center;text-align:center;margin-bottom:1.25rem;">
+      <div>
+        <span class="team-chip" style="background:{{ a.teamColor }}">{{ a.teamCode }}</span>
+        <h2 style="margin:0.4rem 0 0;">{{ a.name }}</h2>
+        <div style="color:var(--text-muted);font-size:0.85rem;">{{ a.role }}</div>
+      </div>
+      <div style="font-weight:900;color:var(--accent);font-size:1.2rem;">VS</div>
+      <div>
+        <span class="team-chip" style="background:{{ b.teamColor }}">{{ b.teamCode }}</span>
+        <h2 style="margin:0.4rem 0 0;">{{ b.name }}</h2>
+        <div style="color:var(--text-muted);font-size:0.85rem;">{{ b.role }}</div>
+      </div>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th class="num">{{ a.name }}</th>
+          <th style="text-align:center;">Metric</th>
+          <th>{{ b.name }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td class="num"><strong>{{ a.matchesPlayed }}</strong></td><td style="text-align:center;color:var(--text-muted);">Matches Played</td><td><strong>{{ b.matchesPlayed }}</strong></td></tr>
+        <tr><td class="num"><strong>{{ a.totalRuns }}</strong></td><td style="text-align:center;color:var(--text-muted);">Total Runs</td><td><strong>{{ b.totalRuns }}</strong></td></tr>
+        <tr><td class="num"><strong>{{ a.highestScoreDisplay }}</strong></td><td style="text-align:center;color:var(--text-muted);">Highest Score</td><td><strong>{{ b.highestScoreDisplay }}</strong></td></tr>
+        <tr><td class="num"><strong>{{ "%.2f"|format(a.battingAverage) }}</strong></td><td style="text-align:center;color:var(--text-muted);">Batting Average</td><td><strong>{{ "%.2f"|format(b.battingAverage) }}</strong></td></tr>
+        <tr><td class="num"><strong>{{ "%.2f"|format(a.strikeRate) }}</strong></td><td style="text-align:center;color:var(--text-muted);">Strike Rate</td><td><strong>{{ "%.2f"|format(b.strikeRate) }}</strong></td></tr>
+        <tr><td class="num"><strong>{{ a.wickets }}</strong></td><td style="text-align:center;color:var(--text-muted);">Wickets</td><td><strong>{{ b.wickets }}</strong></td></tr>
+        <tr><td class="num"><strong>{{ a.bestBowlingFigures }}</strong></td><td style="text-align:center;color:var(--text-muted);">Best Bowling</td><td><strong>{{ b.bestBowlingFigures }}</strong></td></tr>
+        <tr><td class="num"><strong>{{ "%.2f"|format(a.economyRate) }}</strong></td><td style="text-align:center;color:var(--text-muted);">Economy Rate</td><td><strong>{{ "%.2f"|format(b.economyRate) }}</strong></td></tr>
+      </tbody>
+    </table>
+  </div>
+{% endif %}
+{% endblock %}

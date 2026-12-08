@@ -1,0 +1,9 @@
+[project]
+name = "cricketdb-python-backend"
+version = "1.0.0"
+description = "CricketDB FastAPI + SQLAlchemy 2.0 + PyMySQL backend"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

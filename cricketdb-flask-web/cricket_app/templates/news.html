@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Cricket News & Analysis — CricketDB{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Cricket News & Reports</h1>
+    <p class="page-subtitle">Match reports, stats spotlights, and tournament qualification analysis.</p>
+  </div>
+</div>
+
+<div class="filter-bar">
+  <div class="pill-group">
+    {% for cat in ['ALL', 'Match Report', 'Stats Spotlight', 'Series Preview'] %}
+      <a href="{{ url_for('web.news_page', category=cat) }}"
+         class="pill {% if active_category == cat %}active{% endif %}">{{ cat }}</a>
+    {% endfor %}
+  </div>
+</div>
+
+<div style="display:grid;gap:1rem;">
+  {% for a in articles %}
+    <article class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.4rem;">
+        <span class="badge badge-completed">{{ a.category }}</span>
+        <span style="font-size:0.8rem;color:var(--text-muted);">{{ a.author }} &bull; {{ a.publishedAt }}</span>
+      </div>
+      <h2 style="margin:0.25rem 0 0.5rem;font-size:1.25rem;">{{ a.title }}</h2>
+      <p style="font-weight:600;margin:0 0 0.5rem;">{{ a.summary }}</p>
+      <p style="margin:0;color:var(--text-muted);">{{ a.content }}</p>
+    </article>
+  {% endfor %}
+</div>
+{% endblock %}

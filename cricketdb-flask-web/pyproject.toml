@@ -1,0 +1,9 @@
+[project]
+name = "cricketdb-flask-web"
+version = "1.0.0"
+description = "CricketDB full-stack Python + Flask web application"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

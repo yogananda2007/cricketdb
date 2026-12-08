@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}{{ player.name }} — Career Stats | CricketDB{% endblock %}
+
+{% block content %}
+<div class="card" style="margin-bottom:1.25rem;">
+  <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;flex-wrap:wrap;">
+    <div>
+      <div style="display:flex;align-items:center;gap:0.65rem;margin-bottom:0.4rem;">
+        <span class="team-chip" style="background:{{ player.teamColor }}">{{ player.teamCode }}</span>
+        <span class="badge badge-upcoming">{{ player.role }}</span>
+      </div>
+      <h1 class="page-title">{{ player.fullName }}</h1>
+      <p class="page-subtitle">
+        {{ player.teamName or player.country }}
+        {% if player.birthPlace %} &bull; Born in {{ player.birthPlace }}{% endif %}
+        {% if player.dateOfBirth %} ({{ player.dateOfBirth }}){% endif %}
+      </p>
+      <p style="margin-top:0.75rem;max-width:740px;">{{ player.bio or 'International cricketer.' }}</p>
+    </div>
+    <div style="display:flex;gap:0.5rem;">
+      <a href="{{ url_for('web.compare_players_page', p1=player.id) }}" class="btn btn-primary btn-sm">Compare With...</a>
+      <a href="{{ url_for('web.players_directory') }}" class="btn btn-sm">All Players</a>
+    </div>
+  </div>
+</div>
+
+<div class="matches-grid">
+  <div class="card">
+    <h2 style="margin-top:0;font-size:1.15rem;">Career Batting</h2>
+    <div class="stats-grid">
+      <div class="stat-box"><div class="stat-label">Matches</div><div class="stat-value">{{ player.matchesPlayed }}</div></div>
+      <div class="stat-box"><div class="stat-label">Innings</div><div class="stat-value">{{ player.inningsBatted }}</div></div>
+      <div class="stat-box"><div class="stat-label">Runs</div><div class="stat-value">{{ player.totalRuns }}</div></div>
+      <div class="stat-box"><div class="stat-label">High Score</div><div class="stat-value">{{ player.highestScoreDisplay }}</div></div>
+      <div class="stat-box"><div class="stat-label">Average</div><div class="stat-value">{{ "%.2f"|format(player.battingAverage) }}</div></div>
+      <div class="stat-box"><div class="stat-label">Strike Rate</div><div class="stat-value">{{ "%.2f"|format(player.strikeRate) }}</div></div>
+      <div class="stat-box"><div class="stat-label">100s / 50s</div><div class="stat-value">{{ player.hundreds }} / {{ player.fifties }}</div></div>
+      <div class="stat-box"><div class="stat-label">4s / 6s</div><div class="stat-value">{{ player.fours }} / {{ player.sixes }}</div></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2 style="margin-top:0;font-size:1.15rem;">Career Bowling</h2>
+    <div class="stats-grid">
+      <div class="stat-box"><div class="stat-label">Innings</div><div class="stat-value">{{ player.inningsBowled }}</div></div>
+      <div class="stat-box"><div class="stat-label">Overs</div><div class="stat-value">{{ player.oversBowled }}</div></div>
+      <div class="stat-box"><div class="stat-label">Wickets</div><div class="stat-value">{{ player.wickets }}</div></div>
+      <div class="stat-box"><div class="stat-label">Best</div><div class="stat-value">{{ player.bestBowlingFigures }}</div></div>
+      <div class="stat-box"><div class="stat-label">Bowling Avg</div><div class="stat-value">{{ "%.2f"|format(player.bowlingAverage) }}</div></div>
+      <div class="stat-box"><div class="stat-label">Economy</div><div class="stat-value">{{ "%.2f"|format(player.economyRate) }}</div></div>
+      <div class="stat-box"><div class="stat-label">Runs Conc.</div><div class="stat-value">{{ player.runsConceded }}</div></div>
+      <div class="stat-box"><div class="stat-label">5W Hauls</div><div class="stat-value">{{ player.fiveWicketHauls }}</div></div>
+    </div>
+  </div>
+</div>
+{% endblock %}

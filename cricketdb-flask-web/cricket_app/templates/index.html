@@ -1,0 +1,144 @@
+{% extends "base.html" %}
+{% block title %}Match Center — CricketDB{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Cricket Match Center</h1>
+    <p class="page-subtitle">Live scores, ball-by-ball commentary, analytics, and instant ticket finder.</p>
+  </div>
+  <div class="pill-group">
+    <a href="{{ url_for('web.compare_players_page') }}" class="btn btn-sm">Compare Players</a>
+    <a href="{{ url_for('web.fantasy_builder_page') }}" class="btn btn-primary btn-sm">Build Fantasy XI</a>
+  </div>
+</div>
+
+<form class="filter-bar" method="get" action="{{ url_for('web.home') }}">
+  <div class="pill-group">
+    {% for s in ['ALL', 'LIVE', 'UPCOMING', 'COMPLETED'] %}
+      <a href="{{ url_for('web.home', status=s, search=search_query) }}"
+         class="pill {% if active_status == s %}active{% endif %}">
+        {{ s }}
+      </a>
+    {% endfor %}
+  </div>
+  <div style="display:flex;gap:0.5rem;">
+    <input type="hidden" name="status" value="{{ active_status }}" />
+    <input type="search" name="search" value="{{ search_query }}" class="search-input"
+           placeholder="Search teams, series, venue..." />
+    <button type="submit" class="btn btn-primary">Search</button>
+  </div>
+</form>
+
+<div class="grid-main">
+  <section>
+    {% if matches %}
+      <div class="matches-grid">
+        {% for m in matches %}
+          <article class="card match-card">
+            <div class="match-meta">
+              <span>{{ m.tournamentName or 'International' }} &bull; {{ m.format }}</span>
+              {% if m.status == 'LIVE' %}
+                <span class="badge badge-live"><span class="live-dot"></span> LIVE</span>
+              {% elif m.status == 'UPCOMING' %}
+                <span class="badge badge-upcoming">UPCOMING</span>
+              {% else %}
+                <span class="badge badge-completed">COMPLETED</span>
+              {% endif %}
+            </div>
+
+            <div style="display:flex;flex-direction:column;gap:0.5rem;">
+              <div class="team-row">
+                <div class="team-identity">
+                  <span class="team-chip" style="background:{{ m.team1Color }}">{{ m.team1Code }}</span>
+                  <span>{{ m.team1Name }}</span>
+                </div>
+                <span class="team-score">{{ m.team1Score or 'Yet to bat' }}</span>
+              </div>
+              <div class="team-row">
+                <div class="team-identity">
+                  <span class="team-chip" style="background:{{ m.team2Color }}">{{ m.team2Code }}</span>
+                  <span>{{ m.team2Name }}</span>
+                </div>
+                <span class="team-score">{{ m.team2Score or 'Yet to bat' }}</span>
+              </div>
+            </div>
+
+            <div class="match-status-text">{{ m.statusText }}</div>
+
+            <div style="font-size:0.78rem;color:var(--text-muted);">
+              {{ m.venue or 'Venue TBA' }} &bull; {{ m.viewCount }} views
+            </div>
+
+            <div class="match-footer">
+              <a href="{{ url_for('web.match_details', match_id=m.id) }}" class="btn btn-sm btn-primary">
+                Match Center
+              </a>
+              <a href="{{ m.ticketUrl }}" target="_blank" rel="noopener noreferrer" class="btn btn-sm">
+                Find Tickets
+              </a>
+            </div>
+          </article>
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="card">
+        <p style="margin:0;color:var(--text-muted);">No matches matched your filter criteria.</p>
+      </div>
+    {% endif %}
+  </section>
+
+  <aside style="display:flex;flex-direction:column;gap:1.25rem;">
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.75rem;">
+        <h2 style="margin:0;font-size:1.05rem;">Standings Snapshot</h2>
+        <a href="{{ url_for('web.points_table_page') }}" style="font-size:0.8rem;color:var(--accent);">Full Table &rarr;</a>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Team</th>
+              <th class="num">P</th>
+              <th class="num">Pts</th>
+              <th class="num">NRR</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in standings %}
+              <tr class="{% if row.qualified %}qualified-row{% endif %}">
+                <td>{{ row.position }}</td>
+                <td><strong>{{ row.teamCode }}</strong></td>
+                <td class="num">{{ row.played }}</td>
+                <td class="num"><strong>{{ row.points }}</strong></td>
+                <td class="num" style="color:{{ '#34d399' if row.nrr >= 0 else '#f87171' }}">
+                  {{ "%+.3f"|format(row.nrr) }}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.75rem;">
+        <h2 style="margin:0;font-size:1.05rem;">Top Cricket Headlines</h2>
+        <a href="{{ url_for('web.news_page') }}" style="font-size:0.8rem;color:var(--accent);">All News &rarr;</a>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:0.85rem;">
+        {% for article in news %}
+          <div style="border-bottom:1px solid var(--border);padding-bottom:0.65rem;">
+            <div style="font-size:0.72rem;color:var(--accent);font-weight:700;">{{ article.category }}</div>
+            <a href="{{ url_for('web.news_page') }}" style="font-weight:700;font-size:0.9rem;display:block;margin:0.15rem 0;">
+              {{ article.title }}
+            </a>
+            <div style="font-size:0.8rem;color:var(--text-muted);">{{ article.summary }}</div>
+          </div>
+        {% endfor %}
+      </div>
+    </div>
+  </aside>
+</div>
+{% endblock %}

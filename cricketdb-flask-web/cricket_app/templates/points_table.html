@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}Points Table — CricketDB{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Tournament Points Table</h1>
+    <p class="page-subtitle">Ordered by Points and Net Run Rate (NRR). Top 4 qualify for semi-finals.</p>
+  </div>
+  <form method="get" action="{{ url_for('web.points_table_page') }}" style="display:flex;gap:0.5rem;">
+    <select name="tournamentId" class="select-input" onchange="this.form.submit()">
+      <option value="">All Active Standings</option>
+      {% for t in tournaments %}
+        <option value="{{ t.id }}" {% if active_tournament_id == t.id %}selected{% endif %}>{{ t.name }}</option>
+      {% endfor %}
+    </select>
+  </form>
+</div>
+
+<div class="card">
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Pos</th>
+          <th>Team</th>
+          <th>Tournament</th>
+          <th class="num">P</th>
+          <th class="num">W</th>
+          <th class="num">L</th>
+          <th class="num">T</th>
+          <th class="num">NR</th>
+          <th class="num">Pts</th>
+          <th class="num">NRR</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in standings %}
+          <tr class="{% if row.qualified %}qualified-row{% endif %}">
+            <td><strong>{{ row.position }}</strong></td>
+            <td>
+              <div class="team-identity">
+                <span class="team-chip" style="background:{{ row.teamColor }}">{{ row.teamCode }}</span>
+                <span>{{ row.teamName }}</span>
+                {% if row.qualified %}<span class="badge badge-completed">Q</span>{% endif %}
+              </div>
+            </td>
+            <td style="color:var(--text-muted);">{{ row.tournamentName }}</td>
+            <td class="num">{{ row.played }}</td>
+            <td class="num">{{ row.won }}</td>
+            <td class="num">{{ row.lost }}</td>
+            <td class="num">{{ row.tied }}</td>
+            <td class="num">{{ row.noResult }}</td>
+            <td class="num"><strong>{{ row.points }}</strong></td>
+            <td class="num" style="font-weight:700;color:{{ '#34d399' if row.nrr >= 0 else '#f87171' }}">
+              {{ "%+.3f"|format(row.nrr) }}
+            </td>
+          </tr>
+        {% else %}
+          <tr><td colspan="10" style="color:var(--text-muted);">No standings available.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

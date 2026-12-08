@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Not Found — CricketDB{% endblock %}
+
+{% block content %}
+<div class="card" style="text-align:center;padding:3rem 1.5rem;">
+  <h1 style="margin-top:0;">404 — Hit Wicket!</h1>
+  <p style="color:var(--text-muted);">The requested match or player page could not be found.</p>
+  <a href="{{ url_for('web.home') }}" class="btn btn-primary">Back to Match Center</a>
+</div>
+{% endblock %}
